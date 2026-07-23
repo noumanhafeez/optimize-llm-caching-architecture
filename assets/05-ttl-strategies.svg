@@ -1,0 +1,92 @@
+<svg viewBox="0 0 900 460" xmlns="http://www.w3.org/2000/svg" font-family="'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace">
+  <defs>
+    <linearGradient id="bg5" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0B0F19"/>
+      <stop offset="100%" stop-color="#0E1424"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="900" height="460" rx="14" fill="url(#bg5)"/>
+  <rect x="0.5" y="0.5" width="899" height="459" rx="14" fill="none" stroke="#22293D"/>
+
+  <text x="30" y="34" fill="#E7ECF5" font-size="18" font-weight="700">Time-to-Live (TTL)</text>
+  <text x="30" y="54" fill="#7C8AA5" font-size="12">How long a cache entry stays valid before the next request forces a fresh LLM call</text>
+
+  <!-- shared timeline axis -->
+  <!-- ===== ROW 1: FIXED TTL ===== -->
+  <text x="30" y="98" fill="#F2A93B" font-size="12" font-weight="700">FIXED TTL</text>
+  <text x="30" y="114" fill="#7C8AA5" font-size="9">same expiry for every entry — docs, FAQs</text>
+  <line x1="220" y1="105" x2="820" y2="105" stroke="#22293D" stroke-width="1"/>
+  <!-- entry bar that depletes then hard-resets -->
+  <rect x="220" y="95" width="0" height="16" rx="3" fill="#2FBF71" opacity="0.85">
+    <animate attributeName="width" values="0;560;560;0" keyTimes="0;0.02;0.9;1" dur="4s" repeatCount="indefinite"/>
+    <animate attributeName="fill" values="#2FBF71;#2FBF71;#E5484D;#E5484D" keyTimes="0;0.7;0.9;1" dur="4s" repeatCount="indefinite"/>
+  </rect>
+  <circle cy="103" r="4" fill="#E7ECF5">
+    <animateMotion dur="4s" repeatCount="indefinite" path="M220,0 L780,0 L780,0 L220,0"
+      keyPoints="0;1;1;0" keyTimes="0;0.9;0.98;1" calcMode="linear"/>
+  </circle>
+  <text x="785" y="140" fill="#E5484D" font-size="9">expires → LLM refresh</text>
+
+  <!-- ===== ROW 2: SLIDING TTL ===== -->
+  <text x="30" y="180" fill="#5B7FDE" font-size="12" font-weight="700">SLIDING TTL</text>
+  <text x="30" y="196" fill="#7C8AA5" font-size="9">resets on every access — active conversations</text>
+  <line x1="220" y1="187" x2="820" y2="187" stroke="#22293D" stroke-width="1"/>
+  <rect x="220" y="177" width="0" height="16" rx="3" fill="#5B7FDE" opacity="0.85">
+    <animate attributeName="width"
+      values="0;190;40;230;40;270;40;600;0"
+      keyTimes="0;0.12;0.14;0.28;0.30;0.46;0.48;0.9;1"
+      dur="5s" repeatCount="indefinite"/>
+  </rect>
+  <!-- access "touch" pulses that reset the bar -->
+  <g fill="#F2A93B">
+    <circle cx="410" cy="185" r="4" opacity="0">
+      <animate attributeName="opacity" values="0;1;0" keyTimes="0;0.13;0.16" dur="5s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="450" cy="185" r="4" opacity="0">
+      <animate attributeName="opacity" values="0;1;0" keyTimes="0;0.29;0.32" dur="5s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="490" cy="185" r="4" opacity="0">
+      <animate attributeName="opacity" values="0;1;0" keyTimes="0;0.47;0.50" dur="5s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+  <text x="785" y="222" fill="#7C8AA5" font-size="9">access = reset clock</text>
+
+  <!-- ===== ROW 3: ADAPTIVE TTL ===== -->
+  <text x="30" y="262" fill="#F2A93B" font-size="12" font-weight="700">ADAPTIVE TTL</text>
+  <text x="30" y="278" fill="#7C8AA5" font-size="9">expiry varies with data freshness — news, stock prices</text>
+  <line x1="220" y1="269" x2="820" y2="269" stroke="#22293D" stroke-width="1"/>
+  <!-- short bursts of short-lived bars -->
+  <rect x="220" y="259" width="0" height="16" rx="3" fill="#E5484D" opacity="0.85">
+    <animate attributeName="width" values="0;90;0" keyTimes="0;0.5;1" dur="1s" repeatCount="indefinite"/>
+  </rect>
+  <rect x="330" y="259" width="0" height="16" rx="3" fill="#E5484D" opacity="0.85">
+    <animate attributeName="width" values="0;90;0" keyTimes="0;0.5;1" dur="1s" begin="1s" repeatCount="indefinite"/>
+  </rect>
+  <rect x="440" y="259" width="0" height="16" rx="3" fill="#E5484D" opacity="0.85">
+    <animate attributeName="width" values="0;90;0" keyTimes="0;0.5;1" dur="1s" begin="2s" repeatCount="indefinite"/>
+  </rect>
+  <text x="785" y="304" fill="#7C8AA5" font-size="9">volatile data → short TTL</text>
+
+  <!-- ===== ROW 4: NO TTL / MANUAL ===== -->
+  <text x="30" y="344" fill="#2FBF71" font-size="12" font-weight="700">NO TTL (MANUAL)</text>
+  <text x="30" y="360" fill="#7C8AA5" font-size="9">persists until explicitly cleared — static reference data</text>
+  <line x1="220" y1="351" x2="820" y2="351" stroke="#22293D" stroke-width="1"/>
+  <rect x="220" y="341" width="600" height="16" rx="3" fill="#2FBF71" opacity="0.7"/>
+  <text x="785" y="386" fill="#7C8AA5" font-size="9">flat — never expires</text>
+
+  <!-- ===== ROW 5: REFRESH-AHEAD ===== -->
+  <text x="30" y="426" fill="#F2A93B" font-size="12" font-weight="700">REFRESH-AHEAD</text>
+  <text x="30" y="442" fill="#7C8AA5" font-size="9">re-fetched just before expiring — high-traffic apps</text>
+  <line x1="220" y1="433" x2="820" y2="433" stroke="#22293D" stroke-width="1"/>
+  <rect x="220" y="423" width="0" height="16" rx="3" fill="#5B7FDE" opacity="0.85">
+    <animate attributeName="width" values="0;560;560;0;0" keyTimes="0;0.75;0.78;0.8;1" dur="3.6s" repeatCount="indefinite"/>
+  </rect>
+  <circle r="4" fill="#F2A93B">
+    <animateMotion dur="3.6s" repeatCount="indefinite" path="M645,431 L645,431"/>
+    <animate attributeName="opacity" values="0;1;0" keyTimes="0;0.76;0.8" dur="3.6s" repeatCount="indefinite"/>
+  </circle>
+  <text x="645" y="415" fill="#F2A93B" font-size="8" text-anchor="middle" opacity="0">
+    refresh early
+    <animate attributeName="opacity" values="0;1;0" keyTimes="0;0.76;0.82" dur="3.6s" repeatCount="indefinite"/>
+  </text>
+</svg>

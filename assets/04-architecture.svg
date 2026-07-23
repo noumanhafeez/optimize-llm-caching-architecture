@@ -1,0 +1,96 @@
+<svg viewBox="0 0 900 600" xmlns="http://www.w3.org/2000/svg" font-family="'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace">
+  <defs>
+    <linearGradient id="bg4" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0B0F19"/>
+      <stop offset="100%" stop-color="#0E1424"/>
+    </linearGradient>
+    <marker id="arrow4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3A4260"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="900" height="600" rx="14" fill="url(#bg4)"/>
+  <rect x="0.5" y="0.5" width="899" height="599" rx="14" fill="none" stroke="#22293D"/>
+
+  <text x="30" y="34" fill="#E7ECF5" font-size="18" font-weight="700">Production architecture</text>
+  <text x="30" y="54" fill="#7C8AA5" font-size="12">Every request tries the cheapest path first, and only reaches the LLM as a last resort</text>
+
+  <!-- User -->
+  <rect x="380" y="70" width="140" height="38" rx="8" fill="#161E30" stroke="#3A4260"/>
+  <text x="450" y="94" fill="#E7ECF5" font-size="12" text-anchor="middle">User</text>
+  <line x1="450" y1="108" x2="450" y2="130" stroke="#3A4260" stroke-width="1.5" marker-end="url(#arrow4)"/>
+
+  <!-- API -->
+  <rect x="360" y="130" width="180" height="38" rx="8" fill="#161E30" stroke="#3A4260"/>
+  <text x="450" y="154" fill="#E7ECF5" font-size="12" text-anchor="middle">API / FastAPI</text>
+  <line x1="450" y1="168" x2="450" y2="190" stroke="#3A4260" stroke-width="1.5" marker-end="url(#arrow4)"/>
+
+  <!-- Prompt Cache -->
+  <rect x="350" y="190" width="200" height="46" rx="8" fill="#161E30" stroke="#F2A93B" stroke-width="1.5"/>
+  <text x="450" y="212" fill="#E7ECF5" font-size="12" text-anchor="middle" font-weight="700">Prompt Cache</text>
+  <text x="450" y="227" fill="#7C8AA5" font-size="9" text-anchor="middle">(Redis) — exact match</text>
+
+  <line x1="550" y1="213" x2="640" y2="213" stroke="#F2A93B" stroke-width="1.5" marker-end="url(#arrow4)"/>
+  <text x="595" y="203" fill="#F2A93B" font-size="9" font-weight="700">hit</text>
+  <line x1="450" y1="236" x2="450" y2="270" stroke="#3A4260" stroke-width="1.5" marker-end="url(#arrow4)"/>
+  <text x="464" y="256" fill="#7C8AA5" font-size="9">miss</text>
+
+  <!-- Semantic Cache -->
+  <rect x="350" y="270" width="200" height="46" rx="8" fill="#161E30" stroke="#F2A93B" stroke-width="1.5"/>
+  <text x="450" y="292" fill="#E7ECF5" font-size="12" text-anchor="middle" font-weight="700">Semantic Cache</text>
+  <text x="450" y="307" fill="#7C8AA5" font-size="9" text-anchor="middle">similar query?</text>
+
+  <line x1="550" y1="293" x2="640" y2="293" stroke="#F2A93B" stroke-width="1.5" marker-end="url(#arrow4)"/>
+  <text x="587" y="283" fill="#F2A93B" font-size="9" font-weight="700">yes</text>
+  <line x1="450" y1="316" x2="450" y2="350" stroke="#3A4260" stroke-width="1.5" marker-end="url(#arrow4)"/>
+  <text x="461" y="336" fill="#7C8AA5" font-size="9">no</text>
+
+  <!-- LLM -->
+  <rect x="370" y="350" width="160" height="46" rx="8" fill="#161E30" stroke="#5B7FDE" stroke-width="1.5"/>
+  <text x="450" y="378" fill="#E7ECF5" font-size="13" text-anchor="middle" font-weight="700">LLM</text>
+  <line x1="450" y1="396" x2="450" y2="418" stroke="#5B7FDE" stroke-width="1.5" marker-end="url(#arrow4)"/>
+
+  <!-- Store step -->
+  <rect x="330" y="418" width="240" height="52" rx="8" fill="#161E30" stroke="#5B7FDE" stroke-width="1.5"/>
+  <text x="450" y="438" fill="#E7ECF5" font-size="10" text-anchor="middle">Store in Prompt Cache</text>
+  <text x="450" y="452" fill="#E7ECF5" font-size="10" text-anchor="middle">Store in Semantic Cache</text>
+  <line x1="450" y1="470" x2="450" y2="492" stroke="#5B7FDE" stroke-width="1.5" marker-end="url(#arrow4)"/>
+
+  <!-- Return Response (hit) box, shared target on the right -->
+  <rect x="640" y="190" width="160" height="46" rx="8" fill="#0F2A1C" stroke="#2FBF71" stroke-width="1.5"/>
+  <text x="720" y="209" fill="#E7ECF5" font-size="11" text-anchor="middle">Return</text>
+  <text x="720" y="223" fill="#E7ECF5" font-size="11" text-anchor="middle">Response</text>
+
+  <rect x="640" y="270" width="160" height="46" rx="8" fill="#0F2A1C" stroke="#2FBF71" stroke-width="1.5"/>
+  <text x="720" y="289" fill="#E7ECF5" font-size="11" text-anchor="middle">Return</text>
+  <text x="720" y="303" fill="#E7ECF5" font-size="11" text-anchor="middle">Response</text>
+
+  <!-- Return Answer (bottom, after full LLM path) -->
+  <rect x="370" y="492" width="160" height="42" rx="8" fill="#0F2A1C" stroke="#2FBF71" stroke-width="1.5"/>
+  <text x="450" y="518" fill="#E7ECF5" font-size="11" text-anchor="middle">Return Answer</text>
+
+  <!-- Phase 1: Prompt cache hit -->
+  <circle r="5" fill="#F2A93B">
+    <animateMotion dur="9s" repeatCount="indefinite"
+      keyPoints="0;0;1;1" keyTimes="0;0.02;0.28;1" calcMode="linear"
+      path="M450,92 L450,152 L450,213 L720,213"/>
+    <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.02;0.28;0.3;1" dur="9s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Phase 2: Semantic cache hit -->
+  <circle r="5" fill="#F2A93B">
+    <animateMotion dur="9s" begin="3s" repeatCount="indefinite"
+      keyPoints="0;0;1;1" keyTimes="0;0.02;0.42;1" calcMode="linear"
+      path="M450,92 L450,152 L450,213 L450,293 L720,293"/>
+    <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.02;0.42;0.44;1" dur="9s" begin="3s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Phase 3: full miss, reaches LLM -->
+  <circle r="5" fill="#5B7FDE">
+    <animateMotion dur="9s" begin="6s" repeatCount="indefinite"
+      keyPoints="0;0;1;1" keyTimes="0;0.02;0.6;1" calcMode="linear"
+      path="M450,92 L450,152 L450,213 L450,293 L450,373 L450,444 L450,513"/>
+    <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.02;0.6;0.62;1" dur="9s" begin="6s" repeatCount="indefinite"/>
+  </circle>
+
+  <text x="30" y="560" fill="#7C8AA5" font-size="10">Cheapest layer wins: Prompt Cache → Semantic Cache → LLM (only when nothing else matches).</text>
+</svg>
