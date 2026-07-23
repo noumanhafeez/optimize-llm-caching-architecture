@@ -1,0 +1,86 @@
+<svg viewBox="0 0 900 460" xmlns="http://www.w3.org/2000/svg" font-family="'JetBrains Mono','SFMono-Regular',Menlo,Consolas,monospace">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0B0F19"/>
+      <stop offset="100%" stop-color="#0E1424"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3A4260"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="900" height="460" rx="14" fill="url(#bg2)"/>
+  <rect x="0.5" y="0.5" width="899" height="459" rx="14" fill="none" stroke="#22293D"/>
+
+  <text x="30" y="34" fill="#E7ECF5" font-size="18" font-weight="700">Prompt Cache — exact match</text>
+  <text x="30" y="54" fill="#7C8AA5" font-size="12">Same question, same words → skip the model entirely</text>
+
+  <!-- trunk nodes -->
+  <rect x="380" y="70" width="140" height="44" rx="8" fill="#161E30" stroke="#3A4260"/>
+  <text x="450" y="97" fill="#E7ECF5" font-size="12" text-anchor="middle">User Query</text>
+
+  <line x1="450" y1="114" x2="450" y2="140" stroke="#3A4260" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <rect x="370" y="140" width="160" height="44" rx="8" fill="#161E30" stroke="#3A4260"/>
+  <text x="450" y="167" fill="#E7ECF5" font-size="12" text-anchor="middle">Generate Cache Key</text>
+
+  <line x1="450" y1="184" x2="450" y2="205" stroke="#3A4260" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- diamond -->
+  <polygon points="450,205 545,255 450,305 355,255" fill="#161E30" stroke="#3A4260" stroke-width="1.5"/>
+  <text x="450" y="250" fill="#E7ECF5" font-size="11" text-anchor="middle">Is Key in</text>
+  <text x="450" y="264" fill="#E7ECF5" font-size="11" text-anchor="middle">Cache?</text>
+
+  <!-- yes branch -->
+  <line x1="355" y1="255" x2="220" y2="255" stroke="#2FBF71" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="288" y="245" fill="#2FBF71" font-size="10" font-weight="700">YES</text>
+  <line x1="220" y1="255" x2="220" y2="300" stroke="#2FBF71" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="140" y="300" width="160" height="46" rx="8" fill="#0F2A1C" stroke="#2FBF71" stroke-width="1.5"/>
+  <text x="220" y="328" fill="#E7ECF5" font-size="11" text-anchor="middle">Return Response</text>
+
+  <!-- no branch -->
+  <line x1="545" y1="255" x2="680" y2="255" stroke="#5B7FDE" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="600" y="245" fill="#5B7FDE" font-size="10" font-weight="700">NO</text>
+  <line x1="680" y1="255" x2="680" y2="300" stroke="#5B7FDE" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="600" y="300" width="160" height="46" rx="8" fill="#161E30" stroke="#5B7FDE" stroke-width="1.5"/>
+  <text x="680" y="328" fill="#E7ECF5" font-size="12" text-anchor="middle">Call LLM</text>
+
+  <line x1="680" y1="346" x2="680" y2="368" stroke="#5B7FDE" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="600" y="368" width="160" height="46" rx="8" fill="#161E30" stroke="#5B7FDE" stroke-width="1.5"/>
+  <text x="680" y="396" fill="#E7ECF5" font-size="11" text-anchor="middle">Store in Cache</text>
+
+  <!-- badges -->
+  <g id="hitBadge">
+    <rect x="140" y="255" width="118" height="20" rx="10" fill="#0F2A1C" stroke="#2FBF71" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.02;0.08;0.42;0.5;1" dur="6s" repeatCount="indefinite"/>
+    </rect>
+    <text x="199" y="269" fill="#2FBF71" font-size="9" text-anchor="middle" opacity="0">⚡ hit · ~ms lookup
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.02;0.08;0.42;0.5;1" dur="6s" repeatCount="indefinite"/>
+    </text>
+  </g>
+  <g id="missBadge">
+    <rect x="600" y="255" width="140" height="20" rx="10" fill="#1B1430" stroke="#5B7FDE" opacity="0">
+      <animate attributeName="opacity" values="0;0;0;0;1;1" keyTimes="0;0.5;0.52;0.58;0.62;1" dur="6s" repeatCount="indefinite"/>
+    </rect>
+    <text x="670" y="269" fill="#5B7FDE" font-size="9" text-anchor="middle" opacity="0">↻ miss · full inference
+      <animate attributeName="opacity" values="0;0;0;0;1;1" keyTimes="0;0.5;0.52;0.58;0.62;1" dur="6s" repeatCount="indefinite"/>
+    </text>
+  </g>
+
+  <!-- moving dot: HIT cycle -->
+  <circle r="5" fill="#2FBF71">
+    <animateMotion dur="6s" repeatCount="indefinite"
+      keyPoints="0;0;1;1" keyTimes="0;0.02;0.32;1" calcMode="linear"
+      path="M450,92 L450,162 L450,255 L220,255 L220,323"/>
+    <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.02;0.32;0.34;1" dur="6s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- moving dot: MISS cycle (offset by half the cycle) -->
+  <circle r="5" fill="#5B7FDE">
+    <animateMotion dur="6s" begin="3s" repeatCount="indefinite"
+      keyPoints="0;0;1;1" keyTimes="0;0.02;0.5;1" calcMode="linear"
+      path="M450,92 L450,162 L450,255 L680,255 L680,323 L680,391"/>
+    <animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.02;0.5;0.52;1" dur="6s" begin="3s" repeatCount="indefinite"/>
+  </circle>
+
+  <text x="30" y="440" fill="#7C8AA5" font-size="10">Best for: FAQs · repeated prompts · identical requests. Doesn't understand paraphrasing.</text>
+</svg>
