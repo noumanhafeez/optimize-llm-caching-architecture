@@ -1,0 +1,6 @@
+OLLAMA_CHAT_MODEL = "llama3.2"
+
+OLLAMA_EMBED_MODEL = "nomic-embed-text"
+
+
+SIMILARITY_THRESHOLD = 0.85
