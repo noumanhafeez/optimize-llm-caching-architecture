@@ -162,6 +162,61 @@ User → API/FastAPI → Prompt Cache (Redis)
 
 ---
 
+## Implementation: Hybrid Cache Bot
+
+The notes above describe the theory; this section documents the actual implementation
+in this repo — the `HybridCache` system, its API surface, and the supporting
+infrastructure around it.
+
+### `HybridCache` orchestrator
+
+The core of the implementation is a `HybridCache` class that resolves every incoming
+prompt by walking the layers in order:
+
+1. **Prompt Cache (Redis)** — exact match lookup first.
+2. **Semantic Cache (FAISS + embeddings)** — similarity search if there's no exact hit.
+3. **LLM fallback** — only called when neither cache layer resolves the prompt.
+
+Each prompt is normalized before lookup, and every call returns a structured response
+that includes which layer served the answer (`source`) along with per-layer latency,
+so you can see exactly where time was spent on any given request.
+
+### Cache layers
+
+- **`PromptCache`** — Redis-backed exact prompt-answer lookups, with latency tracking
+  and error handling built in.
+- **`SemanticCache`** — FAISS + Ollama embeddings for approximate semantic matches.
+  Includes similarity thresholding, index persistence across restarts, and detailed
+  logging of match scores.
+
+### API and application interface
+
+- **`api.py`** — a FastAPI app exposing:
+  - a chat endpoint that runs prompts through the hybrid cache stack
+  - a health check endpoint
+  - a metrics endpoint
+  - a served frontend
+  
+  CORS is configured so the frontend can call the API directly.
+- **`app.py`** — a CLI-based interactive app for manually exercising the hybrid cache
+  stack without going through the API.
+
+### Observability and metrics
+
+A `CacheMetrics` class tracks cache hits/misses, LLM call counts, errors, per-component
+latency, and uptime. Metrics are available both programmatically (for the `/metrics`
+endpoint) and via a CLI report for local debugging.
+
+### Configuration and utilities
+
+- A central configuration module holds model names, Redis/FAISS connection settings,
+  and cache parameters, with environment-variable overrides where available.
+- Utility modules handle prompt normalization and timing, shared across the cache
+  layers and the API.
+- A placeholder has been added for future **LangSmith** tracing integration.
+
+---
+
 ### Notes
 
 These are my own learning notes on LLM caching strategies, written up while studying
