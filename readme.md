@@ -48,6 +48,20 @@ This repo focuses on the two used in almost every chatbot: **Prompt Cache** and
 
 ---
 
+# 🎬 Demo of Hybrid Cache Bot
+
+<p align="center">
+  <img src="assets/prototype.gif" width="850" alt="Hybrid Cache Bot Demo">
+</p>
+
+The demo shows the complete request lifecycle of the **Hybrid Cache Architecture**.
+
+Instead of sending every user request directly to the LLM, the system intelligently
+checks multiple cache layers and only performs expensive LLM inference when required.
+
+
+---
+
 ## 1. Prompt Cache — exact match
 
 Stores the exact prompt and its response. If the identical prompt comes back, the
