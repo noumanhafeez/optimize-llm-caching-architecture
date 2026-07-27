@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hybrid Cache Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #14171d;
+    --surface: #1e232c;
+    --surface-2: #262c37;
+    --border: #2a2f3a;
+    --text: #e7e9ee;
+    --text-muted: #7c8798;
+    --hit: #4fd1c5;
+    --hit-dim: rgba(79, 209, 197, 0.14);
+    --miss: #f2a65a;
+    --miss-dim: rgba(242, 166, 90, 0.14);
+    --danger: #e2685e;
+    --radius: 10px;
+    --mono: "IBM Plex Mono", monospace;
+    --sans: "IBM Plex Sans", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; margin: 0; background: var(--bg); }
+
+  body {
+    color: var(--text);
+    font-family: var(--sans);
+    display: flex;
+    justify-content: center;
+    overflow: hidden; /* the page itself never scrolls — only the log panel does */
+    position: relative;
+  }
+
+  /* --- Ambient backdrop: slow-drifting grid, very subtle --- */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.028) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.028) 1px, transparent 1px);
+    background-size: 42px 42px;
+    animation: gridDrift 40s linear infinite;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 20%, black 0%, transparent 75%);
+  }
+  @keyframes gridDrift {
+    0% { background-position: 0 0; }
+    100% { background-position: 84px 84px; }
+  }
+
+  .page {
+    width: 100%;
+    max-width: 1240px;
+    height: 100vh;
+    padding: 24px 24px 18px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    position: relative;
+    z-index: 1;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-shrink: 0;
+    animation: headerDrop 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes headerDrop {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .brand { display: flex; flex-direction: column; gap: 2px; }
+  .brand .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+  .brand h1 {
+    font-size: 21px;
+    margin: 0;
+    font-weight: 600;
+    background: linear-gradient(90deg, var(--text) 0%, var(--text) 60%, var(--hit) 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: titleSheen 6s ease-in-out infinite;
+  }
+  @keyframes titleSheen {
+    0%, 100% { background-position: 0% 0; }
+    50% { background-position: 100% 0; }
+  }
+
+  .header-live {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: var(--surface);
+  }
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--hit);
+    box-shadow: 0 0 6px var(--hit);
+    animation: livePulse 1.4s ease-in-out infinite;
+    position: relative;
+  }
+  .live-dot::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 1px solid var(--hit);
+    opacity: 0;
+    animation: liveRing 1.4s ease-out infinite;
+  }
+  @keyframes livePulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+  }
+  @keyframes liveRing {
+    0% { opacity: 0.5; transform: scale(0.6); }
+    100% { opacity: 0; transform: scale(2.1); }
+  }
+
+  /* --- Two column layout, fixed viewport shell --- */
+  .layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 28px;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .main-col {
+    flex: 1 1 480px;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .side-col {
+    width: 440px;
+    flex-shrink: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+    padding-right: 2px;
+  }
+
+  @media (max-width: 980px) {
+    html, body { height: auto; overflow: visible; }
+    .page { height: auto; }
+    body::before { position: absolute; }
+    .layout { flex-direction: column; height: auto; overflow: visible; }
+    .main-col { height: auto; }
+    .side-col { width: 100%; height: auto; overflow: visible; position: sticky; top: 0; z-index: 5; }
+  }
+
+  /* thin themed scrollbars */
+  .log::-webkit-scrollbar,
+  .side-col::-webkit-scrollbar,
+  .metrics-panel::-webkit-scrollbar { width: 7px; }
+  .log::-webkit-scrollbar-track,
+  .side-col::-webkit-scrollbar-track { background: transparent; }
+  .log::-webkit-scrollbar-thumb,
+  .side-col::-webkit-scrollbar-thumb {
+    background: var(--surface-2);
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .log::-webkit-scrollbar-thumb:hover,
+  .side-col::-webkit-scrollbar-thumb:hover { background: #34394a; }
+
+  /* --- Flowchart: pinned within the sidebar, never scrolls out of view --- */
+  .flow-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 14px 10px;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    box-shadow: 0 10px 30px -12px rgba(0,0,0,0.5);
+    animation: panelRise 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
+  }
+  @keyframes panelRise {
+    from { opacity: 0; transform: translateY(10px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .flow-wrap-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 2px 4px 10px;
+  }
+  .flow-wrap-title .pin-tag {
+    font-size: 9px;
+    color: #545c6c;
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 20px;
+    letter-spacing: 0.06em;
+  }
+
+  #flowchart { width: 100%; height: auto; display: block; overflow: visible; }
+
+  .fc-node rect {
+    fill: var(--surface-2);
+    stroke: var(--border);
+    stroke-width: 1.6;
+    transition: fill 0.25s ease, stroke 0.25s ease, filter 0.25s ease;
+  }
+  .fc-node text {
+    font-family: var(--mono);
+    font-size: 13px;
+    fill: var(--text-muted);
+    transition: fill 0.25s ease;
+  }
+  .fc-node .fc-sub { font-size: 9.5px; fill: #545c6c; }
+
+  .fc-node { transition: transform 0.2s ease; transform-box: fill-box; transform-origin: center; cursor: default; }
+  .fc-node:hover { transform: scale(1.015); }
+  .fc-node:hover rect { stroke: #454e5f; }
+
+  /* ambient idle breathing on every node — the system feels alive even at rest */
+  .fc-node rect { animation: nodeIdle 4.5s ease-in-out infinite; }
+  .fc-node#node-semantic_cache rect { animation-delay: 0.6s; }
+  .fc-node#node-llm rect { animation-delay: 1.2s; }
+  .fc-node#node-answer rect { animation-delay: 1.8s; }
+  @keyframes nodeIdle {
+    0%, 100% { stroke-opacity: 1; }
+    50% { stroke-opacity: 0.6; }
+  }
+
+  .fc-node.hit-active rect { fill: var(--hit-dim); stroke: var(--hit); filter: drop-shadow(0 0 7px rgba(79,209,197,0.55)); animation: none; }
+  .fc-node.hit-active text { fill: var(--hit); }
+
+  .fc-node.miss-active rect { fill: var(--miss-dim); stroke: var(--miss); filter: drop-shadow(0 0 7px rgba(242,166,90,0.55)); animation: none; }
+  .fc-node.miss-active text { fill: var(--miss); }
+
+  .fc-node.answer-active rect { fill: var(--hit-dim); stroke: var(--hit); filter: drop-shadow(0 0 12px rgba(79,209,197,0.65)); animation: none; }
+  .fc-node.answer-active text { fill: var(--hit); }
+  .fc-node.answer-active.via-llm rect { fill: var(--miss-dim); stroke: var(--miss); filter: drop-shadow(0 0 12px rgba(242,166,90,0.65)); }
+  .fc-node.answer-active.via-llm text { fill: var(--miss); }
+
+  .fc-edge { fill: none; stroke: var(--border); stroke-width: 1.8; transition: stroke 0.2s ease, stroke-width 0.2s ease; }
+  .fc-edge.traveled { stroke: var(--hit); stroke-width: 2.4; }
+  .fc-edge.traveled.via-llm { stroke: var(--miss); }
+
+  .fc-label { font-family: var(--mono); font-size: 9.5px; fill: #4a5162; letter-spacing: 0.03em; }
+
+  #flow-dot { r: 5.5; fill: var(--hit); filter: drop-shadow(0 0 7px var(--hit)); opacity: 0; }
+  #flow-dot.via-llm { fill: var(--miss); filter: drop-shadow(0 0 7px var(--miss)); }
+
+  .flow-ghost { pointer-events: none; opacity: 0.55; transition: opacity 0.45s ease, r 0.45s ease; }
+  .flow-ghost.via-llm { fill: var(--miss) !important; }
+  .flow-ghost.fade { opacity: 0; r: 0.5; }
+
+  /* faint idle pulse that periodically drifts the pipeline while nothing is happening */
+  #idle-dot { r: 3.2; fill: var(--text-muted); opacity: 0; pointer-events: none; }
+
+  #start-point {
+    animation: idleBreath 2.6s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  @keyframes idleBreath {
+    0%, 100% { opacity: 0.55; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.35); }
+  }
+
+  @keyframes nodePulse {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+  }
+  .fc-node.pulse { animation: nodePulse 0.4s ease; }
+
+  /* --- Live metrics panel --- */
+  .metrics-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    overflow-y: auto;
+    animation: panelRise 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+  }
+
+  .metrics-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .metrics-head h2 { font-size: 14px; margin: 0; font-family: var(--mono); letter-spacing: 0.03em; }
+  .metrics-head .refresh-tick {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--text-muted);
+    animation: tickBlink 2s steps(1) infinite;
+  }
+  @keyframes tickBlink {
+    0%, 89% { background: var(--text-muted); opacity: 0.5; }
+    90%, 100% { background: var(--hit); opacity: 1; }
+  }
+
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .stat {
+    background: var(--surface-2);
+    border-radius: 8px;
+    padding: 10px 12px;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+  }
+  .stat:hover { transform: translateY(-1px); }
+  .stat .k {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .stat .v { font-family: var(--mono); font-size: 17px; font-weight: 600; transition: color 0.2s ease; }
+  .stat .v.hit-color { color: var(--hit); }
+  .stat .v.miss-color { color: var(--miss); }
+  .stat .v.danger-color { color: var(--danger); }
+  .stat .v.flash { animation: flashUp 0.5s ease; }
+  @keyframes flashUp {
+    0% { color: var(--text); }
+    40% { color: var(--hit); }
+    100% { }
+  }
+  .stat.flash-ring { animation: ringPulse 0.5s ease; }
+  @keyframes ringPulse {
+    0% { box-shadow: 0 0 0 0 rgba(79, 209, 197, 0.4); }
+    100% { box-shadow: 0 0 0 8px rgba(79, 209, 197, 0); }
+  }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 4px 0 8px;
+  }
+
+  .latency-row { padding: 7px 0; border-bottom: 1px solid var(--border); transition: padding 0.15s ease; }
+  .latency-row:last-child { border-bottom: none; }
+  .latency-row:hover { padding-left: 3px; }
+  .latency-row .lr-top { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; margin-bottom: 5px; }
+  .latency-row .comp { color: var(--text-muted); text-transform: capitalize; }
+  .latency-bar-track { height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+  .latency-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--hit), #7fe6da);
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+  }
+  .latency-bar-fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
+    width: 40%;
+    animation: barShine 2.2s ease-in-out infinite;
+  }
+  @keyframes barShine {
+    0% { transform: translateX(-120%); }
+    100% { transform: translateX(320%); }
+  }
+
+  .modal-error { font-family: var(--mono); font-size: 13px; color: var(--danger); }
+
+  /* --- Chat log: the only element that scrolls --- */
+  .log {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 6px 4px 2px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .empty-state {
+    margin: auto;
+    text-align: center;
+    color: var(--text-muted);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 60px 0;
+    animation: fadeText 0.5s ease;
+  }
+
+  .exchange { animation: rise 0.32s cubic-bezier(0.16, 1, 0.3, 1); }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px) scale(0.99); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .prompt-line { font-family: var(--mono); font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+  .prompt-line::before { content: "you  ›  "; color: var(--text-muted); }
+
+  .answer-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+  }
+  .answer-card.settled { animation: settleGlow 0.7s ease; }
+  @keyframes settleGlow {
+    0% { box-shadow: 0 0 0 0 rgba(79, 209, 197, 0.35); border-color: var(--hit); }
+    100% { box-shadow: 0 0 0 10px rgba(79, 209, 197, 0); border-color: var(--border); }
+  }
+  .answer-card.settled.miss { animation-name: settleGlowMiss; }
+  @keyframes settleGlowMiss {
+    0% { box-shadow: 0 0 0 0 rgba(242, 166, 90, 0.35); border-color: var(--miss); }
+    100% { box-shadow: 0 0 0 10px rgba(242, 166, 90, 0); border-color: var(--border); }
+  }
+
+  .answer-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 1px solid;
+    animation: badgeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes badgeIn {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .badge.hit { color: var(--hit); border-color: var(--hit); background: var(--hit-dim); }
+  .badge.miss { color: var(--miss); border-color: var(--miss); background: var(--miss-dim); }
+
+  .latency { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+
+  .answer-text { font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; animation: fadeText 0.35s ease; }
+  @keyframes fadeText { from { opacity: 0; } to { opacity: 1; } }
+
+  .error-text { font-size: 14px; color: var(--danger); font-family: var(--mono); }
+
+  .thinking { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+  .thinking .td { width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); animation: tdBounce 1s ease-in-out infinite; }
+  .thinking .td:nth-child(2) { animation-delay: 0.15s; }
+  .thinking .td:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes tdBounce {
+    0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-2px); }
+  }
+
+  /* --- Input row: pinned to the bottom of the scrolling column --- */
+  .input-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    flex-shrink: 0;
+    padding-top: 12px;
+  }
+
+  textarea {
+    flex: 1;
+    resize: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    padding: 12px 14px;
+    min-height: 46px;
+    max-height: 140px;
+    line-height: 1.4;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  textarea:focus { outline: none; border-color: var(--hit); box-shadow: 0 0 0 3px var(--hit-dim); }
+
+  #send-btn {
+    background: var(--hit);
+    color: #10161a;
+    border: none;
+    font-family: var(--mono);
+    font-weight: 600;
+    font-size: 13px;
+    padding: 13px 18px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: opacity 0.15s ease, transform 0.1s ease, box-shadow 0.3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  #send-btn::after {
+    content: "";
+    position: absolute;
+    top: 0; left: -60%;
+    width: 40%; height: 100%;
+    background: linear-gradient(120deg, transparent, rgba(255,255,255,0.55), transparent);
+    transform: skewX(-20deg);
+    transition: left 0.5s ease;
+  }
+  #send-btn:hover::after { left: 130%; }
+  #send-btn:hover { opacity: 0.9; }
+  #send-btn:active { transform: scale(0.96); }
+  #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  #send-btn.clicked { animation: sendPulse 0.5s ease; }
+  @keyframes sendPulse {
+    0% { box-shadow: 0 0 0 0 rgba(79, 209, 197, 0.55); }
+    100% { box-shadow: 0 0 0 12px rgba(79, 209, 197, 0); }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <header>
+    <div class="brand">
+      <span class="eyebrow">Hybrid LLM Cache</span>
+      <h1>Cache Console</h1>
+    </div>
+    <div class="header-live"><span class="live-dot"></span> live metrics</div>
+  </header>
+
+  <div class="layout">
+
+    <div class="main-col">
+      <div class="log" id="log">
+        <div class="empty-state" id="empty-state">
+          send a prompt below.<br>
+          watch it travel the flowchart to the right to see which layer answered.
+        </div>
+      </div>
+
+      <div class="input-row">
+        <textarea id="prompt-input" placeholder="Ask something…" rows="1"></textarea>
+        <button id="send-btn" onclick="sendPrompt()">Send</button>
+      </div>
+    </div>
+
+    <div class="side-col">
+      <div class="flow-wrap">
+        <div class="flow-wrap-title">
+          <span>Request Path</span>
+          <span class="pin-tag">pinned</span>
+        </div>
+        <svg id="flowchart" viewBox="0 0 460 470" xmlns="http://www.w3.org/2000/svg">
+          <!-- edges -->
+          <path id="e-start-pc" class="fc-edge" d="M 230 26 L 230 45" />
+          <path id="e-pc-sc" class="fc-edge" d="M 230 101 L 230 160" />
+          <path id="e-sc-llm" class="fc-edge" d="M 230 216 L 230 275" />
+          <path id="e-llm-answer" class="fc-edge" d="M 230 331 L 230 390" />
+          <path id="e-pc-answer" class="fc-edge" d="M 350 73 C 430 105, 430 365, 358 408" />
+          <path id="e-sc-answer" class="fc-edge" d="M 350 188 C 420 225, 420 385, 358 422" />
+
+          <!-- labels -->
+          <text class="fc-label" x="240" y="134">miss</text>
+          <text class="fc-label" x="240" y="249">miss</text>
+          <text class="fc-label" x="240" y="364">generate</text>
+          <text class="fc-label" x="368" y="160">hit</text>
+          <text class="fc-label" x="368" y="275">hit</text>
+
+          <!-- start point -->
+          <circle id="start-point" cx="230" cy="20" r="5" fill="#3a4152" stroke="var(--border)" />
+          <text class="fc-label" x="196" y="14">request</text>
+
+          <!-- nodes -->
+          <g class="fc-node" id="node-prompt_cache">
+            <rect x="110" y="45" width="240" height="56" rx="10" />
+            <text x="230" y="68" text-anchor="middle">PROMPT CACHE</text>
+            <text class="fc-sub" x="230" y="84" text-anchor="middle">exact match · redis</text>
+          </g>
+
+          <g class="fc-node" id="node-semantic_cache">
+            <rect x="110" y="160" width="240" height="56" rx="10" />
+            <text x="230" y="183" text-anchor="middle">SEMANTIC CACHE</text>
+            <text class="fc-sub" x="230" y="199" text-anchor="middle">vector similarity · faiss</text>
+          </g>
+
+          <g class="fc-node" id="node-llm">
+            <rect x="110" y="275" width="240" height="56" rx="10" />
+            <text x="230" y="298" text-anchor="middle">LLM CALL</text>
+            <text class="fc-sub" x="230" y="314" text-anchor="middle">ollama generation</text>
+          </g>
+
+          <g class="fc-node" id="node-answer">
+            <rect x="90" y="390" width="280" height="76" rx="12" />
+            <text x="230" y="422" text-anchor="middle" style="font-size:14px;">ANSWER</text>
+            <text class="fc-sub" id="answer-source-label" x="230" y="440" text-anchor="middle">awaiting request</text>
+          </g>
+
+          <circle id="idle-dot" cx="230" cy="20" />
+          <circle id="flow-dot" cx="230" cy="20" />
+        </svg>
+      </div>
+
+      <div class="metrics-panel">
+        <div class="metrics-head">
+          <h2>metrics.report()</h2>
+          <span class="refresh-tick" title="polling every 2s"></span>
+        </div>
+        <div id="modal-body">
+          <div class="section-label">Loading…</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const API_BASE = "";
+
+  const logEl = document.getElementById("log");
+  const emptyState = document.getElementById("empty-state");
+  const input = document.getElementById("prompt-input");
+  const sendBtn = document.getElementById("send-btn");
+
+  input.addEventListener("input", () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 140) + "px";
+  });
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendPrompt();
+    }
+  });
+
+  function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  /* ---------------------------------------------------------
+     Flowchart animation
+  --------------------------------------------------------- */
+
+  const EDGE_SEQUENCES = {
+    prompt_cache: ["e-start-pc", "e-pc-answer"],
+    semantic_cache: ["e-start-pc", "e-pc-sc", "e-sc-answer"],
+    llm: ["e-start-pc", "e-pc-sc", "e-sc-llm", "e-llm-answer"],
+  };
+
+  const NODE_SEQUENCES = {
+    prompt_cache: ["node-prompt_cache"],
+    semantic_cache: ["node-prompt_cache", "node-semantic_cache"],
+    llm: ["node-prompt_cache", "node-semantic_cache", "node-llm"],
+  };
+
+  const MISS_TONED_NODES = new Set(["node-llm"]);
+
+  const dot = document.getElementById("flow-dot");
+  const idleDot = document.getElementById("idle-dot");
+  const answerLabel = document.getElementById("answer-source-label");
+  const svgRoot = document.getElementById("flowchart");
+
+  let isAnimating = false;
+
+  function resetFlow() {
+    document.querySelectorAll(".fc-edge").forEach((e) => e.classList.remove("traveled", "via-llm"));
+    document.querySelectorAll(".fc-node").forEach((n) =>
+      n.classList.remove("hit-active", "miss-active", "answer-active", "via-llm", "pulse")
+    );
+    dot.classList.remove("via-llm");
+    dot.style.opacity = 0;
+  }
+
+  function spawnGhost(x, y, useMissColor) {
+    const ghost = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    ghost.setAttribute("cx", x);
+    ghost.setAttribute("cy", y);
+    ghost.setAttribute("r", 4);
+    ghost.setAttribute("fill", useMissColor ? "var(--miss)" : "var(--hit)");
+    ghost.classList.add("flow-ghost");
+    if (useMissColor) ghost.classList.add("via-llm");
+    svgRoot.insertBefore(ghost, dot);
+    requestAnimationFrame(() => ghost.classList.add("fade"));
+    setTimeout(() => ghost.remove(), 480);
+  }
+
+  function travelEdge(edgeId, useMissColor, durationMs, dotEl, spawnTrail) {
+    return new Promise((resolve) => {
+      const path = document.getElementById(edgeId);
+      const len = path.getTotalLength();
+      if (spawnTrail !== false) {
+        path.classList.add("traveled");
+        if (useMissColor) path.classList.add("via-llm");
+      }
+
+      const start = performance.now();
+      let lastGhost = 0;
+
+      function frame(now) {
+        const t = Math.min((now - start) / durationMs, 1);
+        const eased = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+        const pt = path.getPointAtLength(eased * len);
+        dotEl.setAttribute("cx", pt.x);
+        dotEl.setAttribute("cy", pt.y);
+
+        if (spawnTrail !== false && now - lastGhost > 35) {
+          spawnGhost(pt.x, pt.y, useMissColor);
+          lastGhost = now;
+        }
+
+        if (t < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          resolve();
+        }
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  async function animateFlow(source) {
+    isAnimating = true;
+    resetFlow();
+
+    const edges = EDGE_SEQUENCES[source] || EDGE_SEQUENCES.llm;
+    const nodes = NODE_SEQUENCES[source] || NODE_SEQUENCES.llm;
+    const isLlm = source === "llm";
+
+    dot.setAttribute("cx", 230);
+    dot.setAttribute("cy", 20);
+    dot.classList.toggle("via-llm", isLlm);
+    dot.style.opacity = 1;
+
+    for (let i = 0; i < edges.length; i++) {
+      const edgeId = edges[i];
+      const isFinalLeg = i === edges.length - 1;
+      const useMissColor = isLlm && (isFinalLeg || edgeId === "e-sc-llm");
+      await travelEdge(edgeId, useMissColor, 460, dot, true);
+
+      const landedNode = nodes[i];
+      if (landedNode) {
+        const el = document.getElementById(landedNode);
+        const missToned = MISS_TONED_NODES.has(landedNode);
+        el.classList.add(missToned ? "miss-active" : "hit-active", "pulse");
+        setTimeout(() => el.classList.remove("pulse"), 400);
+      }
+    }
+
+    const answerNode = document.getElementById("node-answer");
+    answerNode.classList.add("answer-active", "pulse");
+    if (isLlm) answerNode.classList.add("via-llm");
+    setTimeout(() => answerNode.classList.remove("pulse"), 400);
+
+    const labelMap = {
+      prompt_cache: "resolved · prompt cache hit",
+      semantic_cache: "resolved · semantic cache hit",
+      llm: "resolved · generated by llm",
+    };
+    answerLabel.textContent = labelMap[source] || "resolved";
+
+    setTimeout(() => { dot.style.opacity = 0; isAnimating = false; }, 650);
+  }
+
+  /* ---------------------------------------------------------
+     Ambient idle pulse — a faint heartbeat down the main
+     pipeline so the console feels alive between requests.
+     Only runs when nothing real is in flight.
+  --------------------------------------------------------- */
+  async function idlePulse() {
+    if (isAnimating) return;
+    idleDot.setAttribute("cx", 230);
+    idleDot.setAttribute("cy", 20);
+    idleDot.style.opacity = 0.5;
+    await travelEdge("e-start-pc", false, 900, idleDot, false);
+    if (isAnimating) { idleDot.style.opacity = 0; return; }
+    await travelEdge("e-pc-sc", false, 900, idleDot, false);
+    idleDot.style.opacity = 0;
+  }
+  setInterval(idlePulse, 6000);
+
+  /* ---------------------------------------------------------
+     Chat
+  --------------------------------------------------------- */
+
+  function badgeFor(source) {
+    const map = {
+      prompt_cache: { text: "Prompt Hit", cls: "hit" },
+      semantic_cache: { text: "Semantic Hit", cls: "hit" },
+      llm: { text: "LLM Call", cls: "miss" },
+    };
+    return map[source] || { text: source, cls: "miss" };
+  }
+
+  async function sendPrompt() {
+    const prompt = input.value.trim();
+    if (!prompt) return;
+
+    emptyState.style.display = "none";
+    sendBtn.disabled = true;
+    sendBtn.classList.remove("clicked");
+    void sendBtn.offsetWidth;
+    sendBtn.classList.add("clicked");
+
+    const exchange = document.createElement("div");
+    exchange.className = "exchange";
+    exchange.innerHTML = `
+      <div class="prompt-line">${escapeHtml(prompt)}</div>
+      <div class="answer-card">
+        <div class="thinking"><span class="td"></span><span class="td"></span><span class="td"></span></div>
+      </div>
+    `;
+    logEl.appendChild(exchange);
+    exchange.scrollIntoView({ behavior: "smooth", block: "end" });
+
+    input.value = "";
+    input.style.height = "auto";
+
+    try {
+      const res = await fetch(`${API_BASE}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Request failed (${res.status})`);
+      }
+
+      const data = await res.json();
+      const badge = badgeFor(data.source);
+      const card = exchange.querySelector(".answer-card");
+
+      card.innerHTML = `
+        <div class="answer-meta">
+          <span class="badge ${badge.cls}">${badge.text}</span>
+          <span class="latency">${(data.latency * 1000).toFixed(1)} ms</span>
+        </div>
+        <div class="answer-text">${escapeHtml(data.answer)}</div>
+      `;
+      card.classList.add("settled");
+      if (data.source === "llm") card.classList.add("miss");
+
+      animateFlow(data.source);
+    } catch (err) {
+      exchange.querySelector(".answer-card").innerHTML = `
+        <div class="error-text">Error: ${escapeHtml(err.message)}</div>
+      `;
+    } finally {
+      sendBtn.disabled = false;
+      exchange.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }
+
+  /* ---------------------------------------------------------
+     Live metrics — always on, polling from page load
+  --------------------------------------------------------- */
+
+  let lastMetrics = null;
+
+  function tweenNumber(el, from, to, duration = 400, decimals = 0) {
+    if (from === to) {
+      el.textContent = decimals ? to.toFixed(decimals) : to;
+      return;
+    }
+    const start = performance.now();
+    function frame(now) {
+      const t = Math.min((now - start) / duration, 1);
+      const val = from + (to - from) * t;
+      el.textContent = decimals ? val.toFixed(decimals) : Math.round(val);
+      if (t < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function renderMetrics(r) {
+    const body = document.getElementById("modal-body");
+    const isFirstRender = !document.getElementById("stat-total");
+
+    if (isFirstRender) {
+      const latencyRows = Object.entries(r.latency)
+        .map(
+          ([comp]) => `
+          <div class="latency-row">
+            <div class="lr-top">
+              <span class="comp">${comp}</span>
+              <span id="lat-val-${comp}">0.00 ms</span>
+            </div>
+            <div class="latency-bar-track">
+              <div class="latency-bar-fill" id="lat-bar-${comp}"></div>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      body.innerHTML = `
+        <div class="stat-grid">
+          <div class="stat" id="box-total"><div class="k">Total Requests</div><div class="v" id="stat-total">0</div></div>
+          <div class="stat" id="box-hitrate"><div class="k">Hit Rate</div><div class="v hit-color" id="stat-hitrate">0%</div></div>
+          <div class="stat" id="box-prompt"><div class="k">Prompt Hits</div><div class="v hit-color" id="stat-prompt">0</div></div>
+          <div class="stat" id="box-semantic"><div class="k">Semantic Hits</div><div class="v hit-color" id="stat-semantic">0</div></div>
+          <div class="stat" id="box-miss"><div class="k">Cache Misses</div><div class="v miss-color" id="stat-miss">0</div></div>
+          <div class="stat" id="box-llm"><div class="k">LLM Calls</div><div class="v miss-color" id="stat-llm">0</div></div>
+          <div class="stat" id="box-errors"><div class="k">Errors</div><div class="v danger-color" id="stat-errors">0</div></div>
+          <div class="stat" id="box-uptime"><div class="k">Uptime</div><div class="v" id="stat-uptime">0s</div></div>
+        </div>
+        <div class="section-label">Avg. Latency by Component</div>
+        ${latencyRows}
+      `;
+    }
+
+    const prev = lastMetrics;
+
+    const setStat = (id, boxId, newVal, decimals = 0, suffix = "") => {
+      const el = document.getElementById(id);
+      const box = document.getElementById(boxId);
+      const oldVal = prev ? parseFloat(el.textContent) || 0 : 0;
+      const changed = !prev || oldVal !== newVal;
+
+      if (changed) {
+        el.classList.remove("flash");
+        void el.offsetWidth;
+        el.classList.add("flash");
+        box.classList.remove("flash-ring");
+        void box.offsetWidth;
+        box.classList.add("flash-ring");
+      }
+
+      tweenNumber(el, oldVal, newVal, 400, decimals);
+      if (suffix) {
+        setTimeout(() => { el.textContent = (decimals ? newVal.toFixed(decimals) : newVal) + suffix; }, 410);
+      }
+    };
+
+    setStat("stat-total", "box-total", r.requests.total);
+    setStat("stat-hitrate", "box-hitrate", r.cache.hit_rate, 2, "%");
+    setStat("stat-prompt", "box-prompt", r.requests.prompt_hits);
+    setStat("stat-semantic", "box-semantic", r.requests.semantic_hits);
+    setStat("stat-miss", "box-miss", r.requests.cache_misses);
+    setStat("stat-llm", "box-llm", r.llm.calls);
+    setStat("stat-errors", "box-errors", r.llm.errors);
+    setStat("stat-uptime", "box-uptime", r.uptime_seconds, 0, "s");
+
+    const maxLatency = Math.max(...Object.values(r.latency), 0.0001);
+    Object.entries(r.latency).forEach(([comp, val]) => {
+      const valEl = document.getElementById(`lat-val-${comp}`);
+      const barEl = document.getElementById(`lat-bar-${comp}`);
+      if (valEl) valEl.textContent = `${(val * 1000).toFixed(2)} ms`;
+      if (barEl) barEl.style.width = `${Math.min((val / maxLatency) * 100, 100)}%`;
+    });
+
+    lastMetrics = r;
+  }
+
+  async function fetchMetrics() {
+    try {
+      const res = await fetch(`${API_BASE}/api/metrics`);
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      const r = await res.json();
+      renderMetrics(r);
+    } catch (err) {
+      document.getElementById("modal-body").innerHTML =
+        `<div class="modal-error">Failed to load metrics: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  // Live report: no button, no click — starts polling as soon as the page loads.
+  fetchMetrics();
+  setInterval(fetchMetrics, 2000);
+</script>
+
+</body>
+</html>
